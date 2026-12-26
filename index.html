@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>BLASTGRID — WebGL Multiplayer Bomberman</title>
+    <meta
+      name="description"
+      content="Fast-paced 2D tile-based WebGL Bomberman arena. Create a room, send a link to a friend, collect explosive upgrades, and blast your way to victory."
+    />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d111a'/%3E%3Ccircle cx='32' cy='36' r='18' fill='%23253047' stroke='%2338bdf8' stroke-width='3'/%3E%3Cpath d='M32 18 C34 10 42 8 46 12' fill='none' stroke='%23fbbf24' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='47' cy='12' r='4.5' fill='%23f97316'/%3E%3Ccircle cx='25' cy='30' r='4' fill='%237dd3fc' opacity='0.7'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Fullscreen WebGL2 Canvas Stage -->
+      <div id="stage-wrapper">
+        <canvas id="game-canvas" aria-label="BlastGrid WebGL Arena"></canvas>
+
+        <!-- In-Game HUD Overlay -->
+        <header id="hud" class="hud hidden">
+          <div class="hud-player hud-p1" id="hud-p1">
+            <div class="hud-player-top">
+              <span class="player-badge p1-badge">P1</span>
+              <span class="player-name" id="p1-name">YOU</span>
+              <div class="win-pips" id="p1-pips"></div>
+            </div>
+            <div class="stat-pills" id="p1-stats"></div>
+          </div>
+
+          <div class="hud-center">
+            <div class="hud-round-row">
+              <span id="hud-round">ROUND 1</span>
+              <span id="hud-ping" class="ping-pill hidden">0 ms</span>
+            </div>
+            <div id="hud-timer" class="hud-timer">2:00</div>
+            <div id="hud-banner-sub" class="hud-sub">FIRST TO 3</div>
+          </div>
+
+          <div class="hud-player hud-p2" id="hud-p2">
+            <div class="hud-player-top">
+              <div class="win-pips" id="p2-pips"></div>
+              <span class="player-name" id="p2-name">RIVAL</span>
+              <span class="player-badge p2-badge">P2</span>
+            </div>
+            <div class="stat-pills" id="p2-stats"></div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="btn-sound" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+            <button id="btn-menu-exit" class="icon-btn" title="Back to Menu" aria-label="Exit to Menu">✕</button>
+          </div>
+        </header>
+
+        <!-- Center Arena Announcement Toast (3..2..1..BLAST / HURRY UP / ROUND WIN) -->
+        <div id="arena-overlay" class="arena-overlay hidden">
+          <div id="arena-callout" class="arena-callout"></div>
+          <div id="arena-subcallout" class="arena-subcallout"></div>
+        </div>
+
+        <!-- Pickup Toast Feed -->
+        <div id="toast-feed" class="toast-feed"></div>
+
+        <!-- Bottom Controls Bar -->
+        <footer id="controls-bar" class="controls-bar hidden">
+          <div id="controls-hint" class="controls-hint"></div>
+        </footer>
+
+        <!-- Mobile / Touch Controls (auto-visible on touch screens during gameplay) -->
+        <div id="touch-controls" class="touch-controls hidden">
+          <div class="dpad" id="touch-dpad">
+            <button class="dpad-btn dpad-up" data-dir="up" aria-label="Up">▲</button>
+            <button class="dpad-btn dpad-left" data-dir="left" aria-label="Left">◀</button>
+            <button class="dpad-btn dpad-right" data-dir="right" aria-label="Right">▶</button>
+            <button class="dpad-btn dpad-down" data-dir="down" aria-label="Down">▼</button>
+          </div>
+          <button class="touch-bomb-btn" id="touch-bomb" aria-label="Drop Bomb">💣</button>
+        </div>
+
+        <!-- Modal Backdrop & Screens (Title Menu / Online Lobby / Match Over) -->
+        <div id="modal-layer" class="modal-layer">
+          <!-- Screen 1: Main Title Menu -->
+          <section id="screen-menu" class="card menu-card">
+            <div class="brand-header">
+              <div class="brand-chip">WEBGL2 · INSTANT P2P ARENA</div>
+              <h1 class="brand-title">BLAST<span>GRID</span></h1>
+              <p class="brand-subtitle">
+                Tactical tile-grid explosions. Send a link, grab upgrades, outblast your friend.
+              </p>
+            </div>
+
+            <div class="name-row">
+              <label for="input-player-name">CALLSIGN</label>
+              <input
+                id="input-player-name"
+                type="text"
+                maxlength="14"
+                placeholder="BOMBER"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="menu-actions">
+              <button id="btn-create-online" class="btn btn-primary btn-lg">
+                <span class="btn-icon">⚡</span>
+                <span class="btn-text">
+                  <strong>Play vs Friend Online</strong>
+                  <small>Generate an instant invite link</small>
+                </span>
+              </button>
+
+              <div class="menu-grid-2">
+                <button id="btn-play-bot" class="btn btn-secondary">
+                  <span class="btn-icon">🤖</span>
+                  <span class="btn-text">
+                    <strong>Solo vs AI</strong>
+                    <small>Practice &amp; test</small>
+                  </span>
+                </button>
+                <button id="btn-play-local" class="btn btn-secondary">
+                  <span class="btn-icon">🎮</span>
+                  <span class="btn-text">
+                    <strong>Local 2P</strong>
+                    <small>Same keyboard</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div class="join-divider"><span>OR JOIN WITH ROOM CODE</span></div>
+
+            <form id="form-join-room" class="join-row">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="12"
+                placeholder="Enter room code (e.g. K7M4P2)"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="submit" class="btn btn-accent">Join</button>
+            </form>
+
+            <!-- Compact Power-Up Legend -->
+            <div class="legend-grid">
+              <div class="legend-item"><span class="dot dot-bomb"></span><b>+Bomb</b> More bombs</div>
+              <div class="legend-item"><span class="dot dot-range"></span><b>+Range</b> Larger blast</div>
+              <div class="legend-item"><span class="dot dot-power"></span><b>Power</b> Pierce &amp; crush</div>
+              <div class="legend-item"><span class="dot dot-fuse"></span><b>Turbo</b> Faster blast</div>
+              <div class="legend-item"><span class="dot dot-speed"></span><b>Boots</b> Move faster</div>
+              <div class="legend-item"><span class="dot dot-kick"></span><b>Kick</b> Slide bombs</div>
+            </div>
+          </section>
+
+          <!-- Screen 2: Online Lobby & Invite Link -->
+          <section id="screen-lobby" class="card lobby-card hidden">
+            <div class="lobby-header">
+              <div>
+                <div class="brand-chip" id="lobby-role-badge">HOSTING ROOM</div>
+                <h2 class="lobby-title">Room <span id="lobby-code-display" class="mono-code">------</span></h2>
+              </div>
+              <button id="btn-lobby-back" class="btn btn-ghost btn-sm">← Leave</button>
+            </div>
+
+            <div id="invite-box" class="invite-box">
+              <div class="invite-label">SEND THIS LINK TO YOUR FRIEND</div>
+              <div class="invite-link-row">
+                <input id="input-invite-url" type="text" readonly />
+                <button id="btn-copy-link" class="btn btn-primary btn-sm">Copy Link</button>
+              </div>
+            </div>
+
+            <div class="lobby-players">
+              <div class="lobby-slot p1-slot">
+                <div class="slot-avatar p1-bg">P1</div>
+                <div class="slot-info">
+                  <div class="slot-name" id="lobby-p1-name">Host</div>
+                  <div class="slot-status" id="lobby-p1-status">Connected</div>
+                </div>
+              </div>
+              <div class="vs-pill">VS</div>
+              <div class="lobby-slot p2-slot" id="lobby-p2-slot">
+                <div class="slot-avatar p2-bg">P2</div>
+                <div class="slot-info">
+                  <div class="slot-name" id="lobby-p2-name">Waiting for friend...</div>
+                  <div class="slot-status" id="lobby-p2-status">Open the invite link to connect</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="lobby-settings" id="lobby-settings">
+              <div class="setting-group">
+                <label>ARENA</label>
+                <div class="segmented" id="seg-arena">
+                  <button type="button" data-val="classic" class="active">Classic</button>
+                  <button type="button" data-val="fortress">Fortress</button>
+                  <button type="button" data-val="blitz">Hyper Blitz</button>
+                </div>
+              </div>
+              <div class="setting-group">
+                <label>MATCH</label>
+                <div class="segmented" id="seg-rounds">
+                  <button type="button" data-val="2">First to 2</button>
+                  <button type="button" data-val="3" class="active">First to 3</button>
+                  <button type="button" data-val="5">First to 5</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="lobby-footer">
+              <div class="conn-indicator" id="lobby-conn-status">
+                <span class="pulse-dot"></span>
+                <span id="lobby-conn-text">Establishing P2P signaling relays...</span>
+              </div>
+              <button id="btn-start-match" class="btn btn-primary btn-lg" disabled>
+                Waiting for Friend...
+              </button>
+            </div>
+          </section>
+
+          <!-- Screen 3: Solo / Local Quick Setup -->
+          <section id="screen-setup" class="card lobby-card hidden">
+            <div class="lobby-header">
+              <div>
+                <div class="brand-chip" id="setup-mode-badge">SOLO VS AI</div>
+                <h2 class="lobby-title" id="setup-title">Match Setup</h2>
+              </div>
+              <button id="btn-setup-back" class="btn btn-ghost btn-sm">← Back</button>
+            </div>
+
+            <div class="lobby-settings">
+              <div class="setting-group">
+                <label>ARENA</label>
+                <div class="segmented" id="setup-seg-arena">
+                  <button type="button" data-val="classic" class="active">Classic</button>
+                  <button type="button" data-val="fortress">Fortress</button>
+                  <button type="button" data-val="blitz">Hyper Blitz</button>
+                </div>
+              </div>
+              <div class="setting-group">
+                <label>MATCH</label>
+                <div class="segmented" id="setup-seg-rounds">
+                  <button type="button" data-val="2">First to 2</button>
+                  <button type="button" data-val="3" class="active">First to 3</button>
+                  <button type="button" data-val="5">First to 5</button>
+                </div>
+              </div>
+              <div class="setting-group" id="setup-ai-group">
+                <label>BOT DIFFICULTY</label>
+                <div class="segmented" id="setup-seg-ai">
+                  <button type="button" data-val="chill">Chill</button>
+                  <button type="button" data-val="sharp" class="active">Sharp</button>
+                  <button type="button" data-val="ruthless">Ruthless</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setup-controls-summary" id="setup-controls-summary"></div>
+
+            <button id="btn-setup-start" class="btn btn-primary btn-lg">Start Match</button>
+          </section>
+
+          <!-- Screen 4: Match Over / Rematch -->
+          <section id="screen-gameover" class="card gameover-card hidden">
+            <div class="brand-chip" id="gameover-chip">MATCH COMPLETE</div>
+            <h2 class="gameover-title" id="gameover-title">PLAYER 1 WINS!</h2>
+            <div class="gameover-score" id="gameover-score">3 — 1</div>
+
+            <div class="stats-table" id="gameover-stats"></div>
+
+            <div class="gameover-actions">
+              <button id="btn-rematch" class="btn btn-primary btn-lg">⚡ Instant Rematch</button>
+              <button id="btn-gameover-menu" class="btn btn-secondary">Back to Menu</button>
+            </div>
+            <div id="rematch-status" class="rematch-status hidden"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
