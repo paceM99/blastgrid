@@ -32,6 +32,8 @@ export class HudController {
   setVisible(visible: boolean, mode: GameMode): void {
     this.hudEl.classList.toggle('hidden', !visible);
     this.controlsBarEl.classList.toggle('hidden', !visible);
+    document.getElementById('golf-hud')?.classList.add('hidden');
+    document.getElementById('hud-wind')?.classList.add('hidden');
 
     const showTouch = visible && mode !== 'local';
     this.touchControlsEl.classList.toggle('hidden', !showTouch);

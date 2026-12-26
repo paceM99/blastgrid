@@ -11,9 +11,11 @@
   },
   "dependencies": {
     "@trystero-p2p/mqtt": "^0.27.0",
+    "three": "^0.188.0",
     "trystero": "^0.27.0"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "typescript": "^5.9.2",
     "vite": "^7.1.5",
     "vitest": "^3.2.4"

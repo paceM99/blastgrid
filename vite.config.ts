@@ -8,6 +8,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('three')) {
+              return 'three-vendor';
+            }
             if (id.includes('trystero') || id.includes('mqtt') || id.includes('nostr')) {
               return 'p2p-net';
             }

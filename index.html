@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>BLASTGRID — WebGL Multiplayer Bomberman</title>
+    <title>BLASTGRID &amp; BROADSIDE ARC — WebGL Multiplayer Games</title>
     <meta
       name="description"
-      content="Fast-paced 2D tile-based WebGL Bomberman arena. Create a room, send a link to a friend, collect explosive upgrades, and blast your way to victory."
+      content="Two instant friend-link WebGL multiplayer games: BlastGrid (2D WebGL2 Bomberman) and Broadside Arc (3D Three.js naval basketball-arc cannon duel with golf power meter)."
     />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d111a'/%3E%3Ccircle cx='32' cy='36' r='18' fill='%23253047' stroke='%2338bdf8' stroke-width='3'/%3E%3Cpath d='M32 18 C34 10 42 8 46 12' fill='none' stroke='%23fbbf24' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='47' cy='12' r='4.5' fill='%23f97316'/%3E%3Ccircle cx='25' cy='30' r='4' fill='%237dd3fc' opacity='0.7'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,11 +18,12 @@
   </head>
   <body>
     <div id="app">
-      <!-- Fullscreen WebGL2 Canvas Stage -->
+      <!-- Fullscreen WebGL Stage (2D WebGL2 Bomberman + 3D Three.js Naval Duel) -->
       <div id="stage-wrapper">
-        <canvas id="game-canvas" aria-label="BlastGrid WebGL Arena"></canvas>
+        <canvas id="game-canvas" aria-label="BlastGrid WebGL2 Arena"></canvas>
+        <canvas id="ships-canvas" class="hidden" aria-label="Broadside Arc 3D Naval Ocean"></canvas>
 
-        <!-- In-Game HUD Overlay -->
+        <!-- Shared In-Game Top HUD Overlay -->
         <header id="hud" class="hud hidden">
           <div class="hud-player hud-p1" id="hud-p1">
             <div class="hud-player-top">
@@ -40,6 +41,10 @@
             </div>
             <div id="hud-timer" class="hud-timer">2:00</div>
             <div id="hud-banner-sub" class="hud-sub">FIRST TO 3</div>
+            <div id="hud-wind" class="wind-badge hidden">
+              <span id="wind-arrow" class="wind-arrow">➤</span>
+              <span id="wind-text">WIND 4.2 KT</span>
+            </div>
           </div>
 
           <div class="hud-player hud-p2" id="hud-p2">
@@ -52,26 +57,61 @@
           </div>
 
           <div class="hud-actions">
-            <button id="btn-sound" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+            <button id="btn-sound" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound"></button>
             <button id="btn-menu-exit" class="icon-btn" title="Back to Menu" aria-label="Exit to Menu">✕</button>
           </div>
         </header>
 
-        <!-- Center Arena Announcement Toast (3..2..1..BLAST / HURRY UP / ROUND WIN) -->
+        <!-- Center Arena Announcement Toast -->
         <div id="arena-overlay" class="arena-overlay hidden">
           <div id="arena-callout" class="arena-callout"></div>
           <div id="arena-subcallout" class="arena-subcallout"></div>
         </div>
 
-        <!-- Pickup Toast Feed -->
+        <!-- Pickup / Combat Event Toast Feed -->
         <div id="toast-feed" class="toast-feed"></div>
+
+        <!-- Golf-Style Shot Power Meter (Broadside Arc 3D) -->
+        <div id="golf-hud" class="golf-hud hidden">
+          <div id="golf-meter-1" class="golf-meter golf-p1">
+            <div class="golf-meter-top">
+              <span id="golf-label-1" class="golf-label">P1 · 61° ARC</span>
+              <span id="golf-status-1" class="golf-status">READY · HOLD SPACE TO SWING</span>
+            </div>
+            <div class="golf-track">
+              <div class="golf-ticks">
+                <span style="left: 25%"></span>
+                <span style="left: 50%"></span>
+                <span style="left: 75%"></span>
+              </div>
+              <div id="golf-fill-1" class="golf-fill"></div>
+              <div id="golf-prev-1" class="golf-prev" title="Previous shot power"></div>
+            </div>
+          </div>
+
+          <div id="golf-meter-2" class="golf-meter golf-p2 hidden">
+            <div class="golf-meter-top">
+              <span id="golf-label-2" class="golf-label">P2 · 61° ARC</span>
+              <span id="golf-status-2" class="golf-status">READY · HOLD ENTER TO SWING</span>
+            </div>
+            <div class="golf-track">
+              <div class="golf-ticks">
+                <span style="left: 25%"></span>
+                <span style="left: 50%"></span>
+                <span style="left: 75%"></span>
+              </div>
+              <div id="golf-fill-2" class="golf-fill"></div>
+              <div id="golf-prev-2" class="golf-prev" title="Previous shot power"></div>
+            </div>
+          </div>
+        </div>
 
         <!-- Bottom Controls Bar -->
         <footer id="controls-bar" class="controls-bar hidden">
           <div id="controls-hint" class="controls-hint"></div>
         </footer>
 
-        <!-- Mobile / Touch Controls (auto-visible on touch screens during gameplay) -->
+        <!-- Mobile / Touch Controls (BlastGrid on touch devices) -->
         <div id="touch-controls" class="touch-controls hidden">
           <div class="dpad" id="touch-dpad">
             <button class="dpad-btn dpad-up" data-dir="up" aria-label="Up">▲</button>
@@ -82,14 +122,31 @@
           <button class="touch-bomb-btn" id="touch-bomb" aria-label="Drop Bomb">💣</button>
         </div>
 
-        <!-- Modal Backdrop & Screens (Title Menu / Online Lobby / Match Over) -->
+        <!-- Modal Backdrop & Screens (Title Menu / Online Lobby / Setup / Match Over) -->
         <div id="modal-layer" class="modal-layer">
-          <!-- Screen 1: Main Title Menu -->
+          <!-- Screen 1: Main Title Menu with 2-Game Arcade Switcher -->
           <section id="screen-menu" class="card menu-card">
+            <div class="game-switcher" id="game-switcher" role="tablist" aria-label="Select Game">
+              <button type="button" role="tab" class="game-tab active" data-game="blastgrid" aria-selected="true">
+                <span class="tab-emoji">💣</span>
+                <span class="tab-copy">
+                  <strong>BLASTGRID</strong>
+                  <small>2D Tile Arena</small>
+                </span>
+              </button>
+              <button type="button" role="tab" class="game-tab" data-game="ships" aria-selected="false">
+                <span class="tab-emoji">⛵</span>
+                <span class="tab-copy">
+                  <strong>BROADSIDE ARC</strong>
+                  <small>3D Ship Cannon</small>
+                </span>
+              </button>
+            </div>
+
             <div class="brand-header">
-              <div class="brand-chip">WEBGL2 · INSTANT P2P ARENA</div>
-              <h1 class="brand-title">BLAST<span>GRID</span></h1>
-              <p class="brand-subtitle">
+              <div class="brand-chip" id="menu-chip">WEBGL2 · INSTANT P2P ARENA</div>
+              <h1 class="brand-title" id="menu-title">BLAST<span>GRID</span></h1>
+              <p class="brand-subtitle" id="menu-subtitle">
                 Tactical tile-grid explosions. Send a link, grab upgrades, outblast your friend.
               </p>
             </div>
@@ -133,29 +190,22 @@
               </div>
             </div>
 
-            <div class="join-divider"><span>OR JOIN WITH ROOM CODE</span></div>
+            <div class="join-divider"><span>OR JOIN WITH ROOM CODE OR LINK</span></div>
 
             <form id="form-join-room" class="join-row">
               <input
                 id="input-room-code"
                 type="text"
-                maxlength="12"
-                placeholder="Enter room code (e.g. K7M4P2)"
+                maxlength="120"
+                placeholder="Enter room code or invite link"
                 autocomplete="off"
                 spellcheck="false"
               />
               <button type="submit" class="btn btn-accent">Join</button>
             </form>
 
-            <!-- Compact Power-Up Legend -->
-            <div class="legend-grid">
-              <div class="legend-item"><span class="dot dot-bomb"></span><b>+Bomb</b> More bombs</div>
-              <div class="legend-item"><span class="dot dot-range"></span><b>+Range</b> Larger blast</div>
-              <div class="legend-item"><span class="dot dot-power"></span><b>Power</b> Pierce &amp; crush</div>
-              <div class="legend-item"><span class="dot dot-fuse"></span><b>Turbo</b> Faster blast</div>
-              <div class="legend-item"><span class="dot dot-speed"></span><b>Boots</b> Move faster</div>
-              <div class="legend-item"><span class="dot dot-kick"></span><b>Kick</b> Slide bombs</div>
-            </div>
+            <!-- Compact Game Legend (swaps dynamically between BlastGrid & Broadside Arc) -->
+            <div class="legend-grid" id="menu-legend"></div>
           </section>
 
           <!-- Screen 2: Online Lobby & Invite Link -->
@@ -196,7 +246,7 @@
 
             <div class="lobby-settings" id="lobby-settings">
               <div class="setting-group">
-                <label>ARENA</label>
+                <label id="lobby-map-label">ARENA</label>
                 <div class="segmented" id="seg-arena">
                   <button type="button" data-val="classic" class="active">Classic</button>
                   <button type="button" data-val="fortress">Fortress</button>
@@ -236,7 +286,7 @@
 
             <div class="lobby-settings">
               <div class="setting-group">
-                <label>ARENA</label>
+                <label id="setup-map-label">ARENA</label>
                 <div class="segmented" id="setup-seg-arena">
                   <button type="button" data-val="classic" class="active">Classic</button>
                   <button type="button" data-val="fortress">Fortress</button>

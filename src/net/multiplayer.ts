@@ -1,6 +1,6 @@
 import { joinRoom as joinMqttRoom } from '@trystero-p2p/mqtt';
 import { joinRoom as joinNostrRoom, type MessageAction, type Room } from 'trystero';
-import type { NetPacket, NetRole } from './protocol';
+import type { GameId, NetPacket, NetRole } from './protocol';
 
 const APP_ID = 'blastgrid-webgl-p2p-v1';
 
@@ -21,7 +21,6 @@ export interface NetCallbacks {
 }
 
 export function generateRoomCode(): string {
-  // Unambiguous uppercase alphanumeric code (no 0/O/1/I/L)
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let out = '';
   const arr = new Uint8Array(6);
@@ -32,19 +31,34 @@ export function generateRoomCode(): string {
   return out;
 }
 
-export function sanitizeRoomCode(raw: string): string {
-  // Accept full URLs or raw codes cleanly
+export function parseInviteInput(
+  raw: string,
+  fallbackGame: GameId,
+): { code: string; game: GameId } {
   let candidate = raw.trim();
+  let game: GameId = fallbackGame;
   try {
-    if (candidate.includes('http://') || candidate.includes('https://') || candidate.includes('?room=')) {
+    if (
+      candidate.includes('http://') ||
+      candidate.includes('https://') ||
+      candidate.includes('?room=') ||
+      candidate.includes('game=')
+    ) {
       const url = new URL(candidate.startsWith('http') ? candidate : `https://x.local/${candidate}`);
       const q = url.searchParams.get('room');
+      const g = url.searchParams.get('game');
+      if (g === 'ships' || g === 'blastgrid') game = g;
       if (q) candidate = q;
     }
   } catch {
     // ignore URL parse error
   }
-  return candidate.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const code = candidate.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  return { code, game };
+}
+
+export function sanitizeRoomCode(raw: string): string {
+  return parseInviteInput(raw, 'blastgrid').code;
 }
 
 interface ActiveRtcTransport {
@@ -55,13 +69,14 @@ interface ActiveRtcTransport {
 }
 
 /**
- * Triple-resilient zero-config P2P room connection:
+ * Triple-resilient zero-config P2P room connection shared across ALL games on the site:
  * 1) Trystero MQTT WebSocket signaling -> direct encrypted WebRTC DataChannel
  * 2) Trystero Nostr relay signaling -> direct encrypted WebRTC DataChannel (parallel fallback)
  * 3) Same-browser BroadcastChannel fast-path (works instantaneously across tabs on 1 device!)
  */
 export class P2PRoomClient {
   readonly roomCode: string;
+  readonly game: GameId;
   readonly role: NetRole;
   readonly uid: string;
   private localName: string;
@@ -80,12 +95,23 @@ export class P2PRoomClient {
   private pingTimer: number | null = null;
   private helloRetryTimer: number | null = null;
 
-  constructor(roomCode: string, role: NetRole, localName: string, callbacks: NetCallbacks) {
+  constructor(
+    roomCode: string,
+    role: NetRole,
+    localName: string,
+    callbacks: NetCallbacks,
+    game: GameId = 'blastgrid',
+  ) {
     this.roomCode = sanitizeRoomCode(roomCode);
+    this.game = game;
     this.role = role;
     this.localName = localName;
     this.callbacks = callbacks;
     this.uid = `${role}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  private topicKey(): string {
+    return this.game === 'blastgrid' ? `bg-${this.roomCode}` : `${this.game}-${this.roomCode}`;
   }
 
   isConnected(): boolean {
@@ -95,7 +121,13 @@ export class P2PRoomClient {
   setLocalName(name: string): void {
     this.localName = name;
     if (this.connected) {
-      this.send({ type: 'hello', role: this.role, name: this.localName, peerUid: this.uid });
+      this.send({
+        type: 'hello',
+        role: this.role,
+        name: this.localName,
+        peerUid: this.uid,
+        game: this.game,
+      });
     }
   }
 
@@ -106,6 +138,7 @@ export class P2PRoomClient {
     this.initBroadcastChannel();
 
     // 2. Parallel Internet WebRTC P2P signaling (MQTT primary + Nostr backup)
+    const roomTopic = this.topicKey();
     this.initTrystero('mqtt', () =>
       joinMqttRoom(
         {
@@ -114,7 +147,7 @@ export class P2PRoomClient {
           rtcConfig: RTC_CONFIG,
           relayConfig: { warnOnRelayFailure: false },
         },
-        `bg-${this.roomCode}`,
+        roomTopic,
       ),
     );
 
@@ -126,16 +159,14 @@ export class P2PRoomClient {
           rtcConfig: RTC_CONFIG,
           relayConfig: { warnOnRelayFailure: false },
         },
-        `bg-${this.roomCode}`,
+        roomTopic,
       ),
     );
 
-    // Periodic ping check once connected
     this.pingTimer = window.setInterval(() => {
       if (this.connected) {
         this.send({ type: 'ping', ts: performance.now() });
       }
-      // Check local BroadcastChannel peer timeout
       if (this.bcPeerUid && performance.now() - this.bcLastSeen > 6500) {
         this.bcPeerUid = null;
         if (!this.activeRtc?.peerId && this.connected) {
@@ -148,7 +179,7 @@ export class P2PRoomClient {
   private initBroadcastChannel(): void {
     if (typeof BroadcastChannel === 'undefined') return;
     try {
-      const bc = new BroadcastChannel(`blastgrid_room_${this.roomCode}`);
+      const bc = new BroadcastChannel(`blastgrid_room_${this.topicKey()}`);
       this.bc = bc;
       bc.onmessage = (ev: MessageEvent) => {
         if (this.destroyed) return;
@@ -187,7 +218,6 @@ export class P2PRoomClient {
         }
       };
 
-      // Announce presence briefly on local channel
       bc.postMessage({ from: this.uid, kind: 'bc_discover' });
       this.bcHeartbeatTimer = window.setInterval(() => {
         if (!this.destroyed && !this.activeRtc?.peerId) {
@@ -195,7 +225,7 @@ export class P2PRoomClient {
         }
       }, 1500);
     } catch {
-      // BroadcastChannel unavailable (e.g., restricted iframe)
+      // BroadcastChannel unavailable
     }
   }
 
@@ -222,13 +252,10 @@ export class P2PRoomClient {
             );
           }
         })
-        .catch(() => {
-          // Other relay strategy can still connect cleanly
-        });
+        .catch(() => {});
 
       room.onPeerJoin(({ peerId }) => {
         if (this.destroyed) return;
-        // If already connected via another transport (e.g. BroadcastChannel or the other relay), ignore duplicate
         if (this.connected && (this.bcPeerUid || (this.activeRtc && this.activeRtc !== transport))) {
           return;
         }
@@ -250,13 +277,10 @@ export class P2PRoomClient {
         }
       });
 
-      room.onError(() => {
-        // Silently tolerate transient single-relay errors while backup relay runs
-      });
+      room.onError(() => {});
 
       action.onMessage((raw, { peerId }) => {
         if (this.destroyed) return;
-        // Only process packets from the chosen active transport
         if (this.bcPeerUid) return;
         if (!this.activeRtc) {
           transport.peerId = peerId;
@@ -274,7 +298,7 @@ export class P2PRoomClient {
         }
       });
     } catch {
-      // Ignore single-strategy initialization failure
+      // ignore single-strategy failure
     }
   }
 
@@ -284,10 +308,15 @@ export class P2PRoomClient {
     this.callbacks.onStatus(`Connected (${label})`, true);
     this.callbacks.onPeerConnected(label);
 
-    // Send hello right away & retry briefly to ensure handshake lands
     const sendHello = () => {
       if (this.connected && !this.destroyed) {
-        this.send({ type: 'hello', role: this.role, name: this.localName, peerUid: this.uid });
+        this.send({
+          type: 'hello',
+          role: this.role,
+          name: this.localName,
+          peerUid: this.uid,
+          game: this.game,
+        });
       }
     };
     sendHello();
@@ -325,9 +354,7 @@ export class P2PRoomClient {
       const serialized = JSON.stringify(packet);
       void this.activeRtc.action
         .send(serialized, { target: this.activeRtc.peerId })
-        .catch(() => {
-          // Ignore send race during disconnect
-        });
+        .catch(() => {});
     }
   }
 

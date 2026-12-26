@@ -41,11 +41,239 @@ body,
   position: relative;
 }
 
-#game-canvas {
+#game-canvas,
+#ships-canvas {
   display: block;
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+
+/* ==================== GAME SWITCHER TABS ==================== */
+.game-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: rgba(8, 13, 25, 0.78);
+  border: 1px solid var(--border);
+}
+
+.game-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s, border-color 0.16s, color 0.16s, transform 0.12s;
+}
+
+.game-tab:hover {
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.game-tab.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(147, 51, 234, 0.22));
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.18);
+}
+
+.tab-emoji {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.tab-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.tab-copy strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.tab-copy small {
+  font-size: 10.5px;
+  opacity: 0.75;
+}
+
+/* ==================== SHIP HULL BARS, WIND & GOLF POWER METER ==================== */
+.hull-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 190px;
+}
+
+.hull-bar-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+
+.hull-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.18s ease-out;
+}
+
+.hull-bar-fill.p1 {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+
+.hull-bar-fill.p2 {
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.6);
+}
+
+.hull-bar-fill.low {
+  background: linear-gradient(90deg, #dc2626, #f97316);
+  animation: pulseScale 0.5s infinite alternate;
+}
+
+.hull-hp-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  min-width: 52px;
+  text-align: right;
+}
+
+.wind-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+.wind-arrow {
+  display: inline-block;
+  font-size: 12px;
+  color: #fde047;
+  transition: transform 0.3s ease-out;
+}
+
+.golf-hud {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  display: flex;
+  gap: 14px;
+  pointer-events: none;
+  width: min(720px, calc(100% - 28px));
+  justify-content: center;
+}
+
+.golf-meter {
+  flex: 1;
+  max-width: 420px;
+  padding: 9px 14px 11px;
+  border-radius: 14px;
+  background: rgba(9, 15, 29, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.golf-meter.charging {
+  border-color: rgba(250, 204, 21, 0.85);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.3);
+}
+
+.golf-meter.reloading {
+  opacity: 0.72;
+}
+
+.golf-meter-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.golf-p1 .golf-label { color: #7dd3fc; }
+.golf-p2 .golf-label { color: #fda4af; }
+
+.golf-status {
+  color: #e2e8f0;
+  letter-spacing: 0.04em;
+}
+
+.golf-meter.charging .golf-status {
+  color: #fef08a;
+}
+
+.golf-track {
+  position: relative;
+  height: 16px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  overflow: hidden;
+}
+
+.golf-ticks span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 3;
+}
+
+.golf-fill {
+  position: relative;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #0ea5e9 0%, #22c55e 45%, #eab308 76%, #f97316 100%);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
+  z-index: 2;
+}
+
+.golf-prev {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
+  z-index: 4;
+  opacity: 0.85;
 }
 
 .hidden {
@@ -325,6 +553,11 @@ body,
   align-items: center;
   gap: 6px;
   pointer-events: none;
+  transition: bottom 0.2s;
+}
+
+.toast-feed.above-golf {
+  bottom: 112px;
 }
 
 .toast-item {
